@@ -1,44 +1,49 @@
-use chrono::{ DateTime, Utc };
-use fake::{
-    faker::{ chrono::en::DateTimeBetween, lorem::en::Sentence, name::en::Name },
-    Dummy,
-    Fake,
-    Faker,
-};
-use serde::{ Deserialize, Serialize };
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-#[derive(Debug, Serialize, Deserialize, Dummy, ToSchema,Clone)]
+#[derive(Debug, Serialize, Deserialize, ToSchema, Clone)]
+#[schema(example = json!({
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "permit_number": "PERMIT-12345",
+    "card_ending": 1234,
+    "total_paid": 100.0,
+    "date": "2023-01-01T00:00:00Z",
+    "receipt_no": 987654,
+    "address": "123 Main St, City",
+    "version": "v1.0.0",
+    "created_at": "2023-01-01T00:00:00Z",
+    "updated_at": "2023-01-01T00:00:00Z"
+}))]
 pub struct Application {
-    #[dummy(expr = "Uuid::new_v4().to_string()")]
-    #[schema(example = "123e4567-e89b-12d3-a456-426614174000")]
+    #[schema(example = "550e8400-e29b-41d4-a716-446655440000")]
     pub id: String,
 
-    #[dummy(expr = "Name().fake()")]
+    #[schema(example = "PERMIT-12345")]
     pub permit_number: String,
 
-    #[dummy(expr = "Faker.fake::<i64>() % 10000")] // fake last 4 digits
+    #[schema(example = 1234)]
     pub card_ending: i64,
 
-    #[dummy(expr = "Faker.fake::<f64>()")]
+    #[schema(example = 100.0)]
     pub total_paid: f64,
 
-    #[dummy(expr = "DateTimeBetween(Utc::now() - chrono::Duration::days(30), Utc::now()).fake()")]
+    #[schema(example = "2023-01-01T00:00:00Z")]
     pub date: DateTime<Utc>,
 
-    #[dummy(expr = "Faker.fake::<i64>()")]
+    #[schema(example = 987654)]
     pub receipt_no: i64,
 
-    #[dummy(expr = "Some(Sentence(1..3).fake())")]
+    #[schema(example = "123 Main St, City")]
     pub address: Option<String>,
 
-    #[dummy(expr = "Faker.fake()")]
+    #[schema(example = "v1.0.0")]
     pub version: String,
 
-    #[dummy(expr = "Utc::now().to_rfc3339()")]
+    #[schema(example = "2023-01-01T00:00:00Z")]
     pub created_at: String,
 
-    #[dummy(expr = "Utc::now().to_rfc3339()")]
+    #[schema(example = "2023-01-01T00:00:00Z")]
     pub updated_at: String,
 }

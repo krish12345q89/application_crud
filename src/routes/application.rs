@@ -1,59 +1,144 @@
-use actix_web::{ web, HttpResponse, Responder };
+use actix_web::{web, HttpResponse, Responder};
 use crate::schema::application::Application;
-use crate::lmdb::application::{ DBApplication, AppDatabase as DB };
+use crate::lmdb::application::DBApplication;
 
-// Handler to create an application
-pub async fn create_application(db: web::Data<DB>, item: web::Json<Application>) -> impl Responder {
-    match db.save(&item.into_inner()) {
+#[utoipa::path(
+    post,
+    path = "/api/applications",
+    request_body = Application,
+    responses(
+        (status = 201, description = "Application created successfully"),
+        (status = 400, description = "Invalid input"),
+        (status = 500, description = "Internal server error")
+    )
+)]
+pub async fn create_application(
+    db: web::Data<dyn DBApplication>,
+    app: web::Json<Application>,
+) -> impl Responder {
+    match db.save(&app.into_inner()) {
         Ok(_) => HttpResponse::Created().finish(),
-        Err(e) => HttpResponse::InternalServerError().body(format!("Insert error: {}", e)),
+        Err(e) => {
+            log::error!("Failed to create application: {}", e);
+            HttpResponse::InternalServerError().json("Failed to create application")
+        }
     }
 }
 
-// Handler to get an application by id
-pub async fn get_application(db: web::Data<DB>, path: web::Path<String>) -> impl Responder {
+#[utoipa::path(
+    get,
+    path = "/api/applications/{id}",
+    params(
+        ("id" = String, Path, description = "Application ID")
+    ),
+    responses(
+        (status = 200, description = "Application found", body = Application),
+        (status = 404, description = "Application not found"),
+        (status = 500, description = "Internal server error")
+    )
+)]
+pub async fn get_application(
+    db: web::Data<dyn DBApplication>,
+    path: web::Path<String>,
+) -> impl Responder {
     match db.get(&path.into_inner()) {
         Ok(Some(app)) => HttpResponse::Ok().json(app),
-        Ok(None) => HttpResponse::NotFound().body("Not found"),
-        Err(e) => HttpResponse::InternalServerError().body(format!("Get error: {}", e)),
+        Ok(None) => HttpResponse::NotFound().json("Application not found"),
+        Err(e) => {
+            log::error!("Failed to get application: {}", e);
+            HttpResponse::InternalServerError().json("Failed to get application")
+        }
     }
 }
 
-// Handler to update an application
-pub async fn update_application(db: web::Data<DB>, item: web::Json<Application>) -> impl Responder {
-    match db.update(&item.into_inner()) {
+#[utoipa::path(
+    put,
+    path = "/api/applications/{id}",
+    params(
+        ("id" = String, Path, description = "Application ID")
+    ),
+    request_body = Application,
+    responses(
+        (status = 200, description = "Application updated successfully"),
+        (status = 404, description = "Application not found"),
+        (status = 500, description = "Internal server error")
+    )
+)]
+pub async fn update_application(
+    db: web::Data<dyn DBApplication>,
+    path: web::Path<String>,
+    app: web::Json<Application>,
+) -> impl Responder {
+    let mut app = app.into_inner();
+    app.id = path.into_inner();
+    
+    match db.save(&app) {
         Ok(_) => HttpResponse::Ok().finish(),
-        Err(e) => HttpResponse::InternalServerError().body(format!("Update error: {}", e)),
+        Err(e) => {
+            log::error!("Failed to update application: {}", e);
+            HttpResponse::InternalServerError().json("Failed to update application")
+        }
     }
 }
 
-// Handler to delete an application by id
-pub async fn delete_application(db: web::Data<DB>, path: web::Path<String>) -> impl Responder {
+#[utoipa::path(
+    delete,
+    path = "/api/applications/{id}",
+    params(
+        ("id" = String, Path, description = "Application ID")
+    ),
+    responses(
+        (status = 204, description = "Application deleted successfully"),
+        (status = 404, description = "Application not found"),
+        (status = 500, description = "Internal server error")
+    )
+)]
+pub async fn delete_application(
+    db: web::Data<dyn DBApplication>,
+    path: web::Path<String>,
+) -> impl Responder {
     match db.delete(&path.into_inner()) {
-        Ok(_) => HttpResponse::Ok().finish(),
-        Err(e) => HttpResponse::InternalServerError().body(format!("Delete error: {}", e)),
+        Ok(_) => HttpResponse::NoContent().finish(),
+        Err(e) => {
+            log::error!("Failed to delete application: {}", e);
+            HttpResponse::InternalServerError().json("Failed to delete application")
+        }
     }
 }
 
-// Handler to list all applications (for demo, not efficient for large datasets)
-pub async fn list_applications(db: web::Data<DB>) -> impl Responder {
+#[utoipa::path(
+    get,
+    path = "/api/applications",
+    responses(
+        (status = 200, description = "List of applications", body = [Application]),
+        (status = 500, description = "Internal server error")
+    )
+)]
+pub async fn list_applications(
+    db: web::Data<dyn DBApplication>
+) -> impl Responder {
     match db.list() {
-        Ok(applications) => HttpResponse::Ok().json(applications),
-        Err(e) => HttpResponse::InternalServerError().body(format!("List error: {}", e)),
+        Ok(apps) => HttpResponse::Ok().json(apps),
+        Err(e) => {
+            log::error!("Failed to list applications: {}", e);
+            HttpResponse::InternalServerError().json("Failed to list applications")
+        }
     }
 }
 
 pub fn config(cfg: &mut web::ServiceConfig) {
     cfg.service(
-        web
-            ::resource("/applications")
-            .route(web::post().to(create_application))
-            .route(web::put().to(update_application))
-            .route(web::get().to(list_applications))
-    ).service(
-        web
-            ::resource("/applications/{id}")
-            .route(web::get().to(get_application))
-            .route(web::delete().to(delete_application))
+        web::scope("/api")
+            .service(
+                web::resource("/applications")
+                    .route(web::post().to(create_application))
+                    .route(web::get().to(list_applications))
+            )
+            .service(
+                web::resource("/applications/{id}")
+                    .route(web::get().to(get_application))
+                    .route(web::put().to(update_application))
+                    .route(web::delete().to(delete_application))
+            )
     );
 }
